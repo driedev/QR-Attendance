@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>QR Code Attendance System — CCS</title>
+  <link rel="stylesheet" href="/style.css">
+
+  <!-- QR Code Generator (global: QRCode) -->
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+  <!-- QR Code Decoder from video frames (global: jsQR) -->
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+  <!-- Screenshot for download -->
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+
+  <script src="/script.js" defer></script>
+</head>
+<body>
+
+  <!-- HEADER -->
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="header-logo">
+        <span class="logo-icon">⬡</span>
+        <div>
+          <h1>QR ATTENDANCE</h1>
+          <p class="header-sub">College of Computer Studies</p>
+        </div>
+      </div>
+      <div class="header-status">
+        <span class="status-dot"></span>
+        <span id="currentDateTime"></span>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN TABS -->
+  <div class="tab-nav">
+    <button class="tab active" data-tab="students">👤 Students</button>
+    <button class="tab" data-tab="scanner">📷 Scan QR</button>
+    <button class="tab" data-tab="monitoring">📋 Monitoring</button>
+    <button class="tab" data-tab="reports">📅 Reports</button>
+  </div>
+
+  <!-- ══════════════ TAB: STUDENTS ══════════════ -->
+  <div id="tab-students" class="tab-content active">
+    <div class="two-col">
+
+      <!-- REGISTER FORM -->
+      <div class="card">
+        <h2>Register Student</h2>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Full Name</label>
+            <input type="text" id="name" placeholder="e.g. Juan dela Cruz" autocomplete="off">
+          </div>
+          <div class="form-group">
+            <label>Roll / Student ID</label>
+            <input type="text" id="roll" placeholder="e.g. 2024-00001" autocomplete="off">
+          </div>
+          <div class="form-group">
+            <label>Grade / Year Level</label>
+            <input type="text" id="grade" placeholder="e.g. 2nd Year" autocomplete="off">
+          </div>
+          <div class="form-group">
+            <label>Section</label>
+            <input type="text" id="section" placeholder="e.g. BSIT-2A" autocomplete="off">
+          </div>
+        </div>
+        <button id="generateBtn" class="btn-primary btn-full">✦ Generate QR &amp; Register</button>
+        <p id="formError" class="error-msg" style="display:none;"></p>
+      </div>
+
+      <!-- QR DISPLAY -->
+      <div id="qrDisplayContainer" class="card" style="display:none;">
+        <h2>Generated QR Code</h2>
+        <div id="qrCard" class="qr-card">
+          <div id="userInfo" class="qr-info"></div>
+          <div id="qrcode" class="qr-box"></div>
+          <p class="qr-hint">Scan this to record attendance</p>
+        </div>
+        <button id="downloadQrBtn" class="btn-secondary btn-full" style="margin-top:14px;">
+          ⬇ Download QR Code
+        </button>
+      </div>
+
+    </div>
+
+    <!-- STUDENT LIST -->
+    <div class="card" style="margin-top:20px;">
+      <div class="card-header-row">
+        <h2>Registered Students <span id="studentCount" class="count-badge"></span></h2>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <input type="text" id="studentSearch" placeholder="🔍 Search name or ID..." class="search-input">
+          <button class="btn-secondary btn-sm" onclick="exportStudentsCSV()" title="Export to CSV">⬇ Export CSV</button>
+          <button class="btn-secondary btn-sm" onclick="document.getElementById('csvFileInput').click()" title="Import from CSV">⬆ Import CSV</button>
+          <input type="file" id="csvFileInput" accept=".csv,text/csv" style="display:none;">
+        </div>
+      </div>
+      <p class="csv-hint">CSV format: <code>name, roll, grade, section</code> (one student per row, no header required)</p>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Roll / ID</th>
+              <th>Name</th>
+              <th>Grade</th>
+              <th>Section</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="studentListBody"></tbody>
+        </table>
+      </div>
+      <p id="noStudentsMsg" class="empty-msg" style="display:none;">No students registered yet.</p>
+    </div>
+  </div>
+
+  <!-- ══════════════ TAB: SCANNER ══════════════ -->
+  <div id="tab-scanner" class="tab-content">
+    <div class="card scanner-card">
+      <h2>📷 Mark Attendance via QR Scan</h2>
+      <p class="card-sub">Point the camera at a student's QR code to record attendance automatically.</p>
+
+      <div class="scanner-controls">
+        <button id="openCameraBtn" class="btn-primary">▶ Open Camera</button>
+        <button id="closeCameraBtn" class="btn-danger" style="display:none;">✕ Close Camera</button>
+      </div>
+
+      <!-- LIVE VIDEO PREVIEW -->
+      <div class="reader-box" id="readerBox">
+        <video id="scanVideo" class="scan-video" playsinline autoplay muted></video>
+        <div class="scan-overlay">
+          <div class="scan-frame"></div>
+        </div>
+        <div id="scanStatus" class="scan-status-bar" style="display:none;">
+          <span class="scan-blink">●</span> Scanning…
+        </div>
+      </div>
+      <canvas id="scanCanvas" style="display:none;"></canvas>
+
+      <div id="scanResult" class="scan-result" style="display:none;"></div>
+
+      <!-- UPLOAD QR IMAGE -->
+      <div class="divider">or upload a QR image</div>
+      <div id="uploadZone" class="upload-zone" onclick="document.getElementById('qrFileInput').click()">
+        <input type="file" id="qrFileInput" accept="image/*" style="display:none;">
+        <div class="upload-icon">🖼</div>
+        <p class="upload-label">Click or drag &amp; drop a QR code image</p>
+        <p class="upload-sub">PNG, JPG, WEBP supported</p>
+      </div>
+      <div id="uploadPreview" class="upload-preview" style="display:none;">
+        <img id="uploadedImg" alt="Uploaded QR">
+        <button class="btn-danger btn-sm" onclick="clearUpload()">✕ Clear</button>
+      </div>
+
+      <!-- MANUAL -->
+      <div class="divider">or type student ID</div>
+      <div class="manual-row">
+        <input type="text" id="manualId" placeholder="Enter Roll / Student ID">
+        <button class="btn-secondary" id="manualBtn">Record</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════ TAB: MONITORING ══════════════ -->
+  <div id="tab-monitoring" class="tab-content">
+    <div class="card">
+      <div class="card-header-row">
+        <h2>📋 Student Monitoring</h2>
+        <div class="filter-row">
+          <select id="filterSection"><option value="">All Sections</option></select>
+          <select id="filterStatus">
+            <option value="">All Status</option>
+            <option value="present">Present Today</option>
+            <option value="absent">Absent Today</option>
+          </select>
+          <button class="btn-danger btn-sm" onclick="confirmReset()">↺ Reset Session</button>
+        </div>
+      </div>
+
+      <!-- SUMMARY ROW -->
+      <div id="summaryRow" class="summary-row" style="display:none;"></div>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Roll / ID</th>
+              <th>Name</th>
+              <th>Grade</th>
+              <th>Section</th>
+              <th>Absents (Month)</th>
+              <th>Last Seen</th>
+              <th>Today</th>
+            </tr>
+          </thead>
+          <tbody id="attendanceBody"></tbody>
+        </table>
+      </div>
+      <p id="monitoringEmpty" class="empty-msg" style="display:none;">No students found.</p>
+      <div id="pagination" class="pagination"></div>
+    </div>
+  </div>
+
+  <!-- ══════════════ TAB: REPORTS ══════════════ -->
+  <div id="tab-reports" class="tab-content">
+    <div class="report-tabs">
+      <button class="rtab active" data-rtab="bydate">📅 By Date</button>
+      <button class="rtab" data-rtab="bysection">🏫 By Section</button>
+    </div>
+
+    <!-- By Date -->
+    <div id="rtab-bydate" class="rtab-content active card">
+      <h2>📅 Daily Attendance Report</h2>
+      <div class="report-filter-row">
+        <input type="date" id="datePicker">
+        <button class="btn-primary" onclick="generateDateReport()">Generate</button>
+      </div>
+      <div id="dateReportSummary" class="summary-row" style="display:none;"></div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Roll / ID</th><th>Name</th><th>Grade</th><th>Section</th><th>Status</th><th>Time In</th>
+            </tr>
+          </thead>
+          <tbody id="checkDateResults"></tbody>
+        </table>
+      </div>
+      <p id="dateReportEmpty" class="empty-msg" style="display:none;">No students registered yet.</p>
+    </div>
+
+    <!-- By Section -->
+    <div id="rtab-bysection" class="rtab-content card" style="display:none;">
+      <h2>🏫 Attendance by Section</h2>
+      <div id="sectionButtons" class="section-btn-grid"></div>
+      <div id="sectionDetailContainer" style="display:none; margin-top:20px;">
+        <div class="report-filter-row">
+          <h3 id="selectedSectionTitle"></h3>
+          <input type="date" id="sectionDatePicker" onchange="loadSectionByDate()">
+        </div>
+        <div id="sectionSummary" class="summary-row" style="display:none;"></div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Roll / ID</th><th>Name</th><th>Grade</th><th>Section</th><th>Status</th><th>Time In</th>
+              </tr>
+            </thead>
+            <tbody id="sectionDateResults"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast" class="toast" style="display:none;"></div>
+
+  <!-- CONFIRM MODAL -->
+  <div id="modal" class="modal-overlay" style="display:none;">
+    <div class="modal-box">
+      <h3 id="modalTitle">Confirm</h3>
+      <p id="modalMessage"></p>
+      <div class="modal-actions">
+        <button class="btn-danger" id="modalConfirm">Confirm</button>
+        <button class="btn-secondary" onclick="closeModal()">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+</body>
+</html>
